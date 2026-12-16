@@ -570,7 +570,7 @@ function update(){
   const g=P.guns[P.cur];
   if(P.reload>0){if(--P.reload<=0){const take=Math.min(g.def.mag-g.mag,g.res);g.mag+=take;g.res-=take}}
   if(mouse.buf>0)mouse.buf--;
-  const want=g.def.auto?mouse.down:(mouse.buf>0);
+  const want=mouse.down||mouse.buf>0;   // Halten = Dauerfeuer im Takt der Waffe (auch bei Einzelfeuer-Waffen)
   if(want&&P.cd<=0&&P.reload<=0&&P.knife<=0&&P.plateT<=0){
     if(g.mag>0){shoot();mouse.buf=0}else{startReload();if(g.res<=0&&mouse.buf>0){SFX.deny();mouse.buf=0}}
   }
