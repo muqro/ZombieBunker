@@ -30,9 +30,9 @@
 const TS=40,COLS=44,ROWS=28,WW=COLS*TS,WH=ROWS*TS;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const dark=document.createElement('canvas'),dctx=dark.getContext('2d');
-let VW=0,VH=0,DPR=1;
+let VW=0,VH=0,DPR=1,Z=1,VWw=0,VHw=0;const VIEW_W=1300,VIEW_H=850,DS=.5;
 function resize(){DPR=Math.min(2,window.devicePixelRatio||1);VW=Math.max(320,cv.clientWidth||innerWidth);VH=Math.max(240,cv.clientHeight||innerHeight);
-  cv.width=Math.round(VW*DPR);cv.height=Math.round(VH*DPR);dark.width=cv.width;dark.height=cv.height;}
+  cv.width=Math.round(VW*DPR);cv.height=Math.round(VH*DPR);dark.width=Math.round(cv.width*DS);dark.height=Math.round(cv.height*DS);Z=Math.max(.4,Math.min(2.2,Math.min(VW/VIEW_W,VH/VIEW_H)));VWw=VW/Z;VHw=VH/Z;}
 addEventListener('resize',resize);resize();
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -521,7 +521,7 @@ function update(){
   resolve(P);resolve(P);
   if(usingTouch){
     if(T.aim){const ax=T.aim.x-T.aim.sx,ay=T.aim.y-T.aim.sy;if(Math.hypot(ax,ay)>14){P.a=Math.atan2(ay,ax);mouse.down=true;mouse.buf=2}else mouse.down=false}else mouse.down=false;
-  }else P.a=Math.atan2(mouse.y+camY-P.y,mouse.x+camX-P.x);
+  }else P.a=Math.atan2(mouse.y/Z+camY-P.y,mouse.x/Z+camX-P.x);
   // Waffen
   if(P.cd>0)P.cd--;if(P.knife>0)P.knife--;if(P.flash>0)P.flash--;
   if(pressed['1'])switchTo(0);if(pressed['2'])switchTo(1);if(pressed.q)switchTo(P.cur?0:1);
@@ -701,7 +701,7 @@ function drawObjects(){
   for(const o of OBJ){
     if(o.kind==='door')continue;
     const [x,y,w,h]=faceRect(o,6);
-    if(x+w<camX||x>camX+VW||y+h<camY||y>camY+VH)continue;
+    if(x+w<camX||x>camX+VWw||y+h<camY||y>camY+VHw)continue;
     if(o.kind==='wall'){
       const d=WEAPONS[o.wid];
       ctx.fillStyle='#2a2118';ctx.fillRect(x+2,y+2,w-4,h-4);
@@ -734,7 +734,7 @@ function drawObjects(){
   // Türen
   for(const d of DOORS){
     if(d.open)continue;
-    if(d.x+d.w<camX||d.x>camX+VW||d.y+d.h<camY||d.y>camY+VH)continue;
+    if(d.x+d.w<camX||d.x>camX+VWw||d.y+d.h<camY||d.y>camY+VHw)continue;
     ctx.fillStyle='#50565e';ctx.fillRect(d.x,d.y,d.w,d.h);
     ctx.save();ctx.beginPath();ctx.rect(d.x,d.y,d.w,d.h);ctx.clip();
     ctx.strokeStyle='rgba(220,180,40,.35)';ctx.lineWidth=7;ctx.beginPath();
@@ -745,18 +745,42 @@ function drawObjects(){
     ctx.fillStyle='#e6c35c';ctx.font='15px '+FONT;ctx.textAlign='center';ctx.fillText(d.cost,d.x+d.w/2,d.y+d.h/2+5);
   }
 }
+function rayHit(ox,oy,a,maxD){
+  const dx=Math.cos(a),dy=Math.sin(a);
+  let tx=Math.floor(ox/TS),ty=Math.floor(oy/TS);
+  const sx=dx>0?1:-1,sy=dy>0?1:-1;
+  const tdx=Math.abs(dx)<1e-9?1e9:Math.abs(TS/dx),tdy=Math.abs(dy)<1e-9?1e9:Math.abs(TS/dy);
+  let tmx=Math.abs(dx)<1e-9?1e9:((dx>0?(tx+1)*TS-ox:ox-tx*TS)/Math.abs(dx));
+  let tmy=Math.abs(dy)<1e-9?1e9:((dy>0?(ty+1)*TS-oy:oy-ty*TS)/Math.abs(dy));
+  let d=0;
+  while(d<maxD){
+    if(tmx<tmy){d=tmx;tmx+=tdx;tx+=sx}else{d=tmy;tmy+=tdy;ty+=sy}
+    if(blockedTile(tx,ty))return d;
+  }
+  return maxD;
+}
+function visPath(){
+  const R=Math.hypot(VWw,VHw)/2+80,N=540;
+  dctx.beginPath();
+  for(let i=0;i<N;i++){
+    const a=i/N*Math.PI*2,d=Math.min(R,rayHit(P.x,P.y,a,R)+12);
+    const x=P.x+Math.cos(a)*d,y=P.y+Math.sin(a)*d;
+    if(i)dctx.lineTo(x,y);else dctx.moveTo(x,y);
+  }
+  dctx.closePath();
+}
 function render(){
   // Kamera
-  camX=VW>=WW?(WW-VW)/2:clamp(P.x-VW/2,0,WW-VW);
-  camY=VH>=WH?(WH-VH)/2:clamp(P.y-VH/2,0,WH-VH);
+  camX=VWw>=WW?(WW-VWw)/2:clamp(P.x-VWw/2,0,WW-VWw);
+  camY=VHw>=WH?(WH-VHw)/2:clamp(P.y-VHw/2,0,WH-VHw);
   if(shake){camX+=rnd(-shake,shake);camY+=rnd(-shake,shake)}
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.fillStyle='#000';ctx.fillRect(0,0,VW,VH);
-  ctx.save();ctx.translate(-camX,-camY);
+  ctx.save();ctx.scale(Z,Z);ctx.translate(-camX,-camY);
   ctx.drawImage(stat,0,0);ctx.drawImage(decal,0,0);
   drawObjects();drawParts();drawDrops();
   // Zombies
-  for(const z of zs){if(z.x<camX-30||z.x>camX+VW+30||z.y<camY-30||z.y>camY+VH+30)continue;
+  for(const z of zs){if(z.x<camX-30||z.x>camX+VWw+30||z.y<camY-30||z.y>camY+VHw+30)continue;
     ctx.globalAlpha=z.born>0?1-z.born/30*.8:1;drawZombie(ctx,z,false);ctx.globalAlpha=1;
     if(z.hp<z.maxHp){ctx.fillStyle='#000a';ctx.fillRect(z.x-13,z.y-z.r-9,26,4);ctx.fillStyle='#c33';ctx.fillRect(z.x-12,z.y-z.r-8,24*Math.max(0,z.hp/z.maxHp),2)}}
   drawPlayer(ctx);
@@ -782,21 +806,13 @@ function render(){
   ctx.textAlign='center';ctx.font='15px '+FONT;
   for(const p of pops){ctx.fillStyle=`rgba(255,220,90,${Math.min(1,p.life/20)})`;ctx.fillText(p.t,p.x,p.y)}
   ctx.restore();
-  // Dunkelheit
+  // Sichtschatten: nur was nicht in Sichtlinie liegt wird abgedunkelt
   dctx.setTransform(1,0,0,1,0,0);dctx.globalCompositeOperation='source-over';
-  dctx.fillStyle='rgba(2,3,9,.9)';dctx.fillRect(0,0,dark.width,dark.height);
-  dctx.globalCompositeOperation='destination-out';dctx.setTransform(DPR,0,0,DPR,0,0);
-  const lt=(x,y,r,a)=>{const g=dctx.createRadialGradient(x,y,r*.05,x,y,r);g.addColorStop(0,`rgba(0,0,0,${a})`);g.addColorStop(.6,`rgba(0,0,0,${a*.55})`);g.addColorStop(1,'rgba(0,0,0,0)');dctx.fillStyle=g;dctx.fillRect(x-r,y-r,2*r,2*r)};
-  const px=P.x-camX,py=P.y-camY;
-  lt(px,py,200,1);
-  lt(px+Math.cos(P.a)*170,py+Math.sin(P.a)*170,330,.95);
-  for(const o of OBJ){
-    if(o.kind==='perk'||o.kind==='pap'||o.kind==='box'||o.kind==='wall')lt(o.x+o.w/2-camX,o.y+o.h/2-camY,o.kind==='wall'?70:110,o.kind==='wall'?.55:.8);
-  }
-  if(P.flash>0)lt(px+Math.cos(P.a)*40,py+Math.sin(P.a)*40,260,.9);
-  for(const q of PARTS)if(!q.got&&ROOMS[q.room].open)lt(q.x-camX,q.y-camY,110,.9);
-  for(const d of drops)lt(d.x-camX,d.y-camY,90,.9);
-  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(dark,0,0);
+  dctx.fillStyle='rgba(2,3,9,.78)';dctx.fillRect(0,0,dark.width,dark.height);
+  dctx.globalCompositeOperation='destination-out';
+  dctx.setTransform(DPR*Z*DS,0,0,DPR*Z*DS,-camX*DPR*Z*DS,-camY*DPR*Z*DS);
+  visPath();dctx.fillStyle='#000';dctx.fill();
+  ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(dark,0,0,cv.width,cv.height);
   ctx.setTransform(DPR,0,0,DPR,0,0);
   hud();
 }
