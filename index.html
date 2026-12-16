@@ -77,7 +77,8 @@ const GATES=[
   {nx:35,ny:27,bx:35,by:26,room:'F'},{nx:40,ny:27,bx:40,by:26,room:'F'},{nx:43,ny:24,bx:42,by:24,room:'F'}
 ];
 const gateAt=new Array(COLS*ROWS).fill(null);
-for(const g of GATES){g.boards=5;grid[g.ny*COLS+g.nx]=0;roomAt[g.ny*COLS+g.nx]=null;gateAt[g.by*COLS+g.bx]=g}
+const nicheAt=new Array(COLS*ROWS).fill(false);
+for(const g of GATES){g.boards=5;grid[g.ny*COLS+g.nx]=0;roomAt[g.ny*COLS+g.nx]=null;gateAt[g.by*COLS+g.bx]=g;nicheAt[g.ny*COLS+g.nx]=true}
 const SPAWNS={};
 for(const [k,r] of Object.entries(ROOMS)){
   SPAWNS[k]=[[r.x1+1,r.y1+1],[r.x2-1,r.y1+1],[r.x1+1,r.y2-1],[r.x2-1,r.y2-1],[(r.x1+r.x2)>>1,r.y1+1],[(r.x1+r.x2)>>1,r.y2-1]]
@@ -301,7 +302,7 @@ function navTarget(z){
 function resolve(e){
   const r=e.r,tx0=Math.floor((e.x-r)/TS),tx1=Math.floor((e.x+r)/TS),ty0=Math.floor((e.y-r)/TS),ty1=Math.floor((e.y+r)/TS);
   for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){
-    if(!blockedMove(tx,ty))continue;
+    if(!(blockedMove(tx,ty)||(e===P&&nicheAt[ty*COLS+tx])))continue;
     const cx=clamp(e.x,tx*TS,tx*TS+TS),cy=clamp(e.y,ty*TS,ty*TS+TS);
     let dx=e.x-cx,dy=e.y-cy,d=Math.hypot(dx,dy);
     if(d<r){
@@ -549,6 +550,8 @@ function update(){
   if(mx||my){const l=Math.hypot(mx,my),sp=3*(P.perks.stamin?1.15:1);P.x+=mx/l*sp;P.y+=my/l*sp;P.anim+=.25}
   if(P.kvx||P.kvy){P.x+=P.kvx;P.y+=P.kvy;P.kvx*=.8;P.kvy*=.8;if(Math.hypot(P.kvx,P.kvy)<.3)P.kvx=P.kvy=0}
   resolve(P);resolve(P);
+  {const ti=Math.floor(P.y/TS)*COLS+Math.floor(P.x/TS);
+   if(nicheAt[ti]){const g=GATES.find(g=>g.ny*COLS+g.nx===ti);if(g){P.x=(g.bx*2-g.nx+.5)*TS;P.y=(g.by*2-g.ny+.5)*TS}}}
   if(usingTouch){
     if(T.aim){const ax=T.aim.x-T.aim.sx,ay=T.aim.y-T.aim.sy;if(Math.hypot(ax,ay)>14){P.a=Math.atan2(ay,ax);mouse.down=true;mouse.buf=2}else mouse.down=false}else mouse.down=false;
   }else P.a=Math.atan2(mouse.y/Z+camY-P.y,mouse.x/Z+camX-P.x);
@@ -571,7 +574,7 @@ function update(){
   P.near=o;
   if(o&&o.kind==='gate'&&keys.e&&o.g.boards<5){
     const gx=(o.g.bx+.5)*TS,gy=(o.g.by+.5)*TS;
-    if(!zs.some(z=>!z.dead&&Math.hypot(z.x-gx,z.y-gy)<46)){
+    if(!zs.some(z=>!z.dead&&Math.hypot(z.x-gx,z.y-gy)<46)&&Math.hypot(P.x-gx,P.y-gy)>=30){
       P.repT=(P.repT||0)+1;
       if(P.repT>=30){P.repT=0;o.g.boards++;addPoints(10,gx,gy-20);SFX.hammer()}
     }
@@ -1019,7 +1022,7 @@ reset();flow();ov('menu');
 // Menü-Hintergrund: Kamera auf Startraum
 mouse.x=VW/2+200;mouse.y=VH/2;
 requestAnimationFrame(loop);
-if(location.hash==='#debug')window.__dbg={GATES,pickGate,hurtPlayer,hurtZ,setRound(n){round=n-1;interT=1;toSpawn=0;zs.length=0},PARTS,drops_:()=>drops,takeDrop,spawnDrop,setBoxSpot,get papActive(){return papActive},T,get P(){return P},get zs(){return zs},get round(){return round},add(n){points+=n},start:startGame,use,OBJ,DOORS,ROOMS,box,get state(){return state},keys,pressed,mouse};
+if(location.hash==='#debug')window.__dbg={nicheAt,GATES,pickGate,hurtPlayer,hurtZ,setRound(n){round=n-1;interT=1;toSpawn=0;zs.length=0},PARTS,drops_:()=>drops,takeDrop,spawnDrop,setBoxSpot,get papActive(){return papActive},T,get P(){return P},get zs(){return zs},get round(){return round},add(n){points+=n},start:startGame,use,OBJ,DOORS,ROOMS,box,get state(){return state},keys,pressed,mouse};
 })();
 </script>
 </body>
