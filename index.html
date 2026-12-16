@@ -249,7 +249,7 @@ addEventListener('blur',()=>{if(state==='play')togglePause()});
 let state='menu';           // menu | play | pause | over
 let P,zs,tracers,bloodP,pops,round,toSpawn,spawnT,interT,bannerT,points,kills,frame,shake,msg,msgT;
 let camX=0,camY=0;
-let slashes=[],hitFlash=0;let sparks=[];const RB={x:-9,y:-9,w:0,h:0};
+let slashes=[],hitFlash=0,pushGate=null;let sparks=[];const RB={x:-9,y:-9,w:0,h:0};
 let drops=[],houndRound=false,sinceDrop=0,nukeFlash=0,papActive=false,usingTouch=false;
 let best=0;try{best=+localStorage.getItem('zb_best')||0}catch(e){}
 const box={state:'idle',t:0,weapon:null,shown:'carbine'};
@@ -262,7 +262,7 @@ function reset(){
   dc.clearRect(0,0,WW,WH);
   P={x:7.5*TS,y:7*TS,r:13,a:0,hp:150,maxHp:150,hurtT:0,plates:[],carry:0,plateT:0,kvx:0,kvy:0,guns:[makeGun('sidearm'),null],cur:0,cd:0,reload:0,reloadMax:1,
      knife:0,flash:0,perks:{},speedMul:1,anim:0,inv:0,insta:0,dbl:0};
-  zs=[];sparks=[];slashes=[];hitFlash=0;tracers=[];bloodP=[];pops=[];round=0;toSpawn=0;spawnT=0;interT=120;bannerT=0;
+  zs=[];sparks=[];slashes=[];hitFlash=0;pushGate=null;tracers=[];bloodP=[];pops=[];round=0;toSpawn=0;spawnT=0;interT=120;bannerT=0;
   points=500;kills=0;frame=0;shake=0;msg='';msgT=0;
 }
 function startGame(){audio();reset();state='play';ov(null)}
@@ -302,6 +302,7 @@ function navTarget(z){
 function resolve(e){
   const r=e.r,tx0=Math.floor((e.x-r)/TS),tx1=Math.floor((e.x+r)/TS),ty0=Math.floor((e.y-r)/TS),ty1=Math.floor((e.y+r)/TS);
   for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){
+    if(e===P&&pushGate&&gateAt[ty*COLS+tx]===pushGate)continue;
     if(!(blockedMove(tx,ty)||(e===P&&nicheAt[ty*COLS+tx])))continue;
     const cx=clamp(e.x,tx*TS,tx*TS+TS),cy=clamp(e.y,ty*TS,ty*TS+TS);
     let dx=e.x-cx,dy=e.y-cy,d=Math.hypot(dx,dy);
@@ -549,6 +550,11 @@ function update(){
   if(T.move){const tx=T.move.x-T.move.sx,ty=T.move.y-T.move.sy;if(Math.hypot(tx,ty)>10){mx=tx;my=ty}}
   if(mx||my){const l=Math.hypot(mx,my),sp=3*(P.perks.stamin?1.15:1);P.x+=mx/l*sp;P.y+=my/l*sp;P.anim+=.25}
   if(P.kvx||P.kvy){P.x+=P.kvx;P.y+=P.kvy;P.kvx*=.8;P.kvy*=.8;if(Math.hypot(P.kvx,P.kvy)<.3)P.kvx=P.kvy=0}
+  if(pushGate){
+    const g=pushGate,pdx=g.bx-g.nx,pdy=g.by-g.ny,gcx=(g.bx+.5)*TS,gcy=(g.by+.5)*TS;
+    P.x+=pdx*4;P.y+=pdy*4;
+    if((P.x-gcx)*pdx+(P.y-gcy)*pdy>TS/2+P.r+1)pushGate=null;
+  }
   resolve(P);resolve(P);
   {const ti=Math.floor(P.y/TS)*COLS+Math.floor(P.x/TS);
    if(nicheAt[ti]){const g=GATES.find(g=>g.ny*COLS+g.nx===ti);if(g){P.x=(g.bx*2-g.nx+.5)*TS;P.y=(g.by*2-g.ny+.5)*TS}}}
@@ -574,9 +580,11 @@ function update(){
   P.near=o;
   if(o&&o.kind==='gate'&&keys.e&&o.g.boards<5){
     const gx=(o.g.bx+.5)*TS,gy=(o.g.by+.5)*TS;
-    if(!zs.some(z=>!z.dead&&Math.hypot(z.x-gx,z.y-gy)<46)&&Math.hypot(P.x-gx,P.y-gy)>=30){
+    if(!zs.some(z=>!z.dead&&Math.hypot(z.x-gx,z.y-gy)<46)){
       P.repT=(P.repT||0)+1;
-      if(P.repT>=30){P.repT=0;o.g.boards++;addPoints(10,gx,gy-20);SFX.hammer()}
+      if(P.repT>=30){P.repT=0;o.g.boards++;addPoints(10,gx,gy-20);SFX.hammer();
+        const qx=clamp(P.x,o.g.bx*TS,o.g.bx*TS+TS),qy=clamp(P.y,o.g.by*TS,o.g.by*TS+TS);
+        if(Math.hypot(P.x-qx,P.y-qy)<P.r+1)pushGate=o.g}
     }
   }else P.repT=0;
   // Kiste
@@ -1022,7 +1030,7 @@ reset();flow();ov('menu');
 // Menü-Hintergrund: Kamera auf Startraum
 mouse.x=VW/2+200;mouse.y=VH/2;
 requestAnimationFrame(loop);
-if(location.hash==='#debug')window.__dbg={nicheAt,GATES,pickGate,hurtPlayer,hurtZ,setRound(n){round=n-1;interT=1;toSpawn=0;zs.length=0},PARTS,drops_:()=>drops,takeDrop,spawnDrop,setBoxSpot,get papActive(){return papActive},T,get P(){return P},get zs(){return zs},get round(){return round},add(n){points+=n},start:startGame,use,OBJ,DOORS,ROOMS,box,get state(){return state},keys,pressed,mouse};
+if(location.hash==='#debug')window.__dbg={get pushGate(){return pushGate},nicheAt,GATES,pickGate,hurtPlayer,hurtZ,setRound(n){round=n-1;interT=1;toSpawn=0;zs.length=0},PARTS,drops_:()=>drops,takeDrop,spawnDrop,setBoxSpot,get papActive(){return papActive},T,get P(){return P},get zs(){return zs},get round(){return round},add(n){points+=n},start:startGame,use,OBJ,DOORS,ROOMS,box,get state(){return state},keys,pressed,mouse};
 })();
 </script>
 </body>
