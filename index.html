@@ -808,10 +808,21 @@ function render(){
   ctx.restore();
   // Sichtschatten: nur was nicht in Sichtlinie liegt wird abgedunkelt
   dctx.setTransform(1,0,0,1,0,0);dctx.globalCompositeOperation='source-over';
-  dctx.fillStyle='rgba(2,3,9,.78)';dctx.fillRect(0,0,dark.width,dark.height);
+  dctx.clearRect(0,0,dark.width,dark.height);dctx.fillStyle='rgba(2,3,9,.5)';dctx.fillRect(0,0,dark.width,dark.height);
   dctx.globalCompositeOperation='destination-out';
   dctx.setTransform(DPR*Z*DS,0,0,DPR*Z*DS,-camX*DPR*Z*DS,-camY*DPR*Z*DS);
   visPath();dctx.fillStyle='#000';dctx.fill();
+  // Wichtiges bleibt immer sichtbar: Waffentafeln, Automaten, Kiste, Türen, Teile, Drops
+  dctx.fillStyle='#000';
+  const litR=(x,y,w,h,m)=>{if(x+w+m<camX||x-m>camX+VWw||y+h+m<camY||y-m>camY+VHw)return;dctx.fillRect(x-m,y-m,w+2*m,h+2*m)};
+  const litC=(x,y,r)=>{if(x+r<camX||x-r>camX+VWw||y+r<camY||y-r>camY+VHw)return;dctx.beginPath();dctx.arc(x,y,r,0,6.283);dctx.fill()};
+  for(const o of OBJ){
+    if(o.kind==='door'){if(!o.d.open)litR(o.x,o.y,o.w,o.h,6);continue}
+    const [fx,fy,fw,fh]=faceRect(o,6);litR(fx-(o.kind==='pap'?14:0),fy,fw+(o.kind==='pap'?28:0),fh,8);
+    if(o.kind==='box'&&box.state!=='idle')litC(o.x+o.w/2,o.y+o.h/2,100);
+  }
+  for(const q of PARTS)if(!q.got)litC(q.x,q.y,34);
+  for(const d of drops)litC(d.x,d.y,26);
   ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(dark,0,0,cv.width,cv.height);
   ctx.setTransform(DPR,0,0,DPR,0,0);
   hud();
